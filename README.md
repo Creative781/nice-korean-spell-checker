@@ -151,6 +151,15 @@ npm run build  # production bundle → main.js
 
 MIT
 
+## Connect
+
+- **YouTube**: [Creative781](https://www.youtube.com/@creative781)
+- **Blog**: [Creative781 Blog](https://creative781.cafe24.com/)
+
+## Support
+
+- **Buy me a coffee**: [Support the developer](https://www.buymeacoffee.com/creative781)
+
 ---
 
 # Nice Korean Spell Checker (한국어)
@@ -254,3 +263,14 @@ Obsidian용 **간단한 한국어 맞춤법 검사** 플러그인입니다. 틀�
 ## License
 
 MIT
+
+## 소통
+
+- **유튜브**: [Creative781](https://www.youtube.com/@creative781)
+- **블로그**: [Creative781 블로그](https://creative781.cafe24.com/)
+
+## 후원
+
+- **바이미커피**: [개발자 후원하기](https://www.buymeacoffee.com/creative781)
+
+여러분의 후원이 업데이트를 더 빠르게 하는 데 도움이 됩니다.
