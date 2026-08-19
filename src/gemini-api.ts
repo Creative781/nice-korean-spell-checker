@@ -121,40 +121,59 @@ async function callGemini(
 		throw new Error(`맞춤법 검사 실패 (${response.status})`);
 	}
 
-	const data = response.json as {
-		candidates?: Array<{
-			content?: { parts?: Array<{ text?: string }> };
-		}>;
-	};
+	const parsed: unknown = JSON.parse(response.text);
+	if (!parsed || typeof parsed !== "object") return [];
 
-	const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-	if (!rawText) return [];
+	const candidates = (parsed as Record<string, unknown>).candidates;
+	if (!Array.isArray(candidates) || candidates.length === 0) return [];
+
+	const first = candidates[0];
+	if (!first || typeof first !== "object") return [];
+
+	const content = (first as Record<string, unknown>).content;
+	if (!content || typeof content !== "object") return [];
+
+	const parts = (content as Record<string, unknown>).parts;
+	if (!Array.isArray(parts) || parts.length === 0) return [];
+
+	const part = parts[0];
+	if (!part || typeof part !== "object") return [];
+
+	const rawText = (part as Record<string, unknown>).text;
+	if (typeof rawText !== "string" || !rawText) return [];
 
 	return parseGeminiJson(rawText);
 }
 
+function isGeminiRawCorrection(value: unknown): value is GeminiRawCorrection {
+	if (!value || typeof value !== "object") return false;
+	const item = value as Record<string, unknown>;
+	return (
+		typeof item.original === "string" &&
+		typeof item.revised === "string" &&
+		item.original !== item.revised
+	);
+}
+
 function parseGeminiJson(rawText: string): GeminiRawCorrection[] {
 	try {
-		const parsed = JSON.parse(rawText.trim());
-		const items = Array.isArray(parsed)
-			? parsed
-			: Array.isArray(parsed?.corrections)
-				? parsed.corrections
-				: [];
+		const parsed: unknown = JSON.parse(rawText.trim());
+		let items: unknown[] = [];
+		if (Array.isArray(parsed)) {
+			items = parsed;
+		} else if (parsed && typeof parsed === "object") {
+			const corrections = (parsed as Record<string, unknown>).corrections;
+			if (Array.isArray(corrections)) items = corrections;
+		}
 
-		return items
-			.filter(
-				(item: GeminiRawCorrection) =>
-					item?.original &&
-					item?.revised &&
-					item.original !== item.revised
-			)
-			.map((item: GeminiRawCorrection) => ({
-				original: String(item.original),
-				revised: String(item.revised),
-				comment: String(item.comment || "맞춤법 교정"),
-				category: String(item.category || "CONFIRM"),
-			}));
+		return items.filter(isGeminiRawCorrection).map((item) => ({
+			original: item.original,
+			revised: item.revised,
+			comment:
+				typeof item.comment === "string" ? item.comment : "맞춤법 교정",
+			category:
+				typeof item.category === "string" ? item.category : "CONFIRM",
+		}));
 	} catch {
 		const match = rawText.match(/\[[\s\S]*\]/);
 		if (!match) return [];

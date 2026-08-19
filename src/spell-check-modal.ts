@@ -64,7 +64,9 @@ export class SpellCheckModal extends Modal {
 			text: "무시 사전에 추가",
 			cls: "nksc-btn-dict",
 		});
-		dictBtn.addEventListener("click", () => this.addToDict());
+		dictBtn.addEventListener("click", () => {
+			void this.addToDict();
+		});
 		dictBtn.title = "다음 검사부터 이 단어를 무시합니다";
 
 		const skipBtn = buttonRow.createEl("button", { text: "넘기기" });
@@ -74,7 +76,9 @@ export class SpellCheckModal extends Modal {
 			text: "수정",
 			cls: "mod-cta",
 		});
-		applyBtn.addEventListener("click", () => this.applyCorrection());
+		applyBtn.addEventListener("click", () => {
+			void this.applyCorrection();
+		});
 
 		this.renderCurrent();
 
@@ -91,7 +95,7 @@ export class SpellCheckModal extends Modal {
 			}
 		});
 		this.scope.register([], "Enter", () => {
-			this.applyCorrection();
+			void this.applyCorrection();
 			return false;
 		});
 	}
@@ -145,7 +149,7 @@ export class SpellCheckModal extends Modal {
 		highlight.setText(target);
 		this.appendTextWithNewlines(this.contextEl, after);
 
-		requestAnimationFrame(() => {
+		window.requestAnimationFrame(() => {
 			highlight.scrollIntoView({ block: "center", behavior: "smooth" });
 		});
 	}

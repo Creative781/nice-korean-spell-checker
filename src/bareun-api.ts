@@ -81,8 +81,11 @@ export async function checkSpellingWithBareun(
 		throw new Error(`맞춤법 검사 실패 (${response.status})`);
 	}
 
-	const data: BareunApiResponse = response.json;
-	return parseResponse(data, text);
+	const parsed: unknown = JSON.parse(response.text);
+	if (!parsed || typeof parsed !== "object") {
+		throw new Error("맞춤법 검사 응답을 해석할 수 없습니다.");
+	}
+	return parseResponse(parsed as BareunApiResponse, text);
 }
 
 function parseResponse(

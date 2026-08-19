@@ -6,9 +6,6 @@ import {
 	MarkdownView,
 	Notice,
 	TFile,
-	TFolder,
-	AbstractInputSuggest,
-	TextComponent,
 } from "obsidian";
 import { checkSpelling } from "./spell-check";
 import { SpellCheckModal } from "./spell-check-modal";
@@ -61,13 +58,15 @@ export default class NiceKoreanSpellChecker extends Plugin {
 		await this.loadSettings();
 
 		this.addRibbonIcon("languages", "맞춤법 검사", () => {
-			this.runSpellCheck();
+			void this.runSpellCheck();
 		});
 
 		this.addCommand({
 			id: "run-spell-check",
 			name: "맞춤법 검사 실행",
-			callback: () => this.runSpellCheck(),
+			callback: () => {
+				void this.runSpellCheck();
+			},
 		});
 
 		this.addSettingTab(new NKSCSettingTab(this.app, this));
@@ -194,10 +193,10 @@ export default class NiceKoreanSpellChecker extends Plugin {
 	}
 
 	async loadSettings() {
-		const data = (await this.loadData()) || {};
+		type StoredSettings = Partial<NKSCSettings> & { apiKey?: string };
+		const data = ((await this.loadData()) ?? {}) as StoredSettings;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
 
-		// migrate old apiKey field
 		if (data.apiKey && !data.bareunApiKey) {
 			this.settings.bareunApiKey = data.apiKey;
 		}
@@ -225,77 +224,109 @@ export default class NiceKoreanSpellChecker extends Plugin {
 class NKSCSettingTab extends PluginSettingTab {
 	plugin: NiceKoreanSpellChecker;
 
+	private static readonly SEARCH_ALIASES = [
+		"Nice Korean Spell Checker",
+		"맞춤법",
+		"spell check",
+		"Bareun",
+		"Gemini",
+		"바른",
+	];
+
 	constructor(app: App, plugin: NiceKoreanSpellChecker) {
 		super(app, plugin);
 		this.plugin = plugin;
+	}
+
+	getSettingDefinitions() {
+		const aliases = NKSCSettingTab.SEARCH_ALIASES;
+		return [
+			{
+				name: "맞춤법 검사 엔진",
+				desc: "바른: 한국어 전용 API. Gemini: Google AI API.",
+				aliases,
+				render: (setting: Setting) => this.buildEngineSetting(setting),
+			},
+			{
+				name: "Bareun API 키",
+				desc: "bareun.ai API 키 (koba-...).",
+				aliases,
+				render: (setting: Setting) => this.buildBareunKeySetting(setting),
+			},
+			{
+				name: "Gemini API 키",
+				desc: "Google AI Studio API 키.",
+				aliases,
+				render: (setting: Setting) => this.buildGeminiKeySetting(setting),
+			},
+			{
+				name: "Gemini 모델",
+				desc: "맞춤법 검사에 사용할 Gemini 모델.",
+				aliases,
+				render: (setting: Setting) => this.buildGeminiModelSetting(setting),
+			},
+			{
+				name: "속성(프론트매터) 제외",
+				desc: "전체 검사 시 YAML 속성 블록을 제외합니다.",
+				aliases,
+				control: { type: "toggle" as const, key: "excludeProperties" },
+			},
+			{
+				name: "교정 기록 노트 사용",
+				desc: "수정할 때마다 교정 내역을 노트에 저장합니다.",
+				aliases,
+				control: { type: "toggle" as const, key: "enableCorrectionLog" },
+			},
+			{
+				name: "교정 기록 노트 폴더",
+				desc: "교정 기록 노트를 저장할 폴더 (비우면 볼트 루트).",
+				aliases,
+				render: (setting: Setting) =>
+					this.buildCorrectionLogFolderSetting(setting),
+			},
+			{
+				name: "교정 기록 노트 이름",
+				desc: "저장할 노트 파일 이름.",
+				aliases,
+				render: (setting: Setting) =>
+					this.buildCorrectionLogNameSetting(setting),
+			},
+		];
 	}
 
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
 
-		containerEl.createEl("h2", { text: "Nice Korean Spell Checker" });
-
 		new Setting(containerEl)
-			.setName("맞춤법 검사 엔진")
-			.setDesc("바른: 한국어 전용 API (월 5만 어절 무료). Gemini: Google AI API.")
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption("bareun", "바른 (Bareun.ai)")
-					.addOption("gemini", "Gemini")
-					.setValue(this.plugin.settings.engine)
-					.onChange(async (value) => {
-						this.plugin.settings.engine = value as SpellEngine;
-						await this.plugin.saveSettings();
-						this.display();
-					})
-			);
+			.setName("Nice Korean Spell Checker")
+			.setHeading();
+
+		this.buildEngineSetting(
+			new Setting(containerEl).setName("맞춤법 검사 엔진").setDesc(
+				"바른: 한국어 전용 API (월 5만 어절 무료). Gemini: Google AI API."
+			)
+		);
 
 		if (this.plugin.settings.engine === "bareun") {
-			new Setting(containerEl)
-				.setName("Bareun API 키")
-				.setDesc(
-					"bareun.ai에 가입 후 로그인 → 내정보에서 API 키(koba-...)를 복사하세요."
-				)
-				.addText((text) =>
-					text
-						.setPlaceholder("koba-XXXX-...")
-						.setValue(this.plugin.settings.bareunApiKey)
-						.onChange(async (value) => {
-							this.plugin.settings.bareunApiKey = value.trim();
-							await this.plugin.saveSettings();
-						})
-				);
+			this.buildBareunKeySetting(
+				new Setting(containerEl)
+					.setName("Bareun API 키")
+					.setDesc(
+						"bareun.ai에 가입 후 로그인 → 내정보에서 API 키(koba-...)를 복사하세요."
+					)
+			);
 		} else {
-			new Setting(containerEl)
-				.setName("Gemini API 키")
-				.setDesc(
-					"aistudio.google.com에서 API 키를 발급받으세요."
-				)
-				.addText((text) =>
-					text
-						.setPlaceholder("AIza...")
-						.setValue(this.plugin.settings.geminiApiKey)
-						.onChange(async (value) => {
-							this.plugin.settings.geminiApiKey = value.trim();
-							await this.plugin.saveSettings();
-						})
-				);
-
-			new Setting(containerEl)
-				.setName("Gemini 모델")
-				.setDesc("맞춤법 검사에 사용할 Gemini 모델")
-				.addDropdown((dropdown) => {
-					for (const [id, label] of Object.entries(GEMINI_MODELS)) {
-						dropdown.addOption(id, label);
-					}
-					dropdown
-						.setValue(this.plugin.settings.geminiModel)
-						.onChange(async (value) => {
-							this.plugin.settings.geminiModel = value;
-							await this.plugin.saveSettings();
-						});
-				});
+			this.buildGeminiKeySetting(
+				new Setting(containerEl)
+					.setName("Gemini API 키")
+					.setDesc("aistudio.google.com에서 API 키를 발급받으세요.")
+			);
+			this.buildGeminiModelSetting(
+				new Setting(containerEl)
+					.setName("Gemini 모델")
+					.setDesc("맞춤법 검사에 사용할 Gemini 모델")
+			);
 		}
 
 		new Setting(containerEl)
@@ -328,33 +359,115 @@ class NKSCSettingTab extends PluginSettingTab {
 			);
 
 		if (this.plugin.settings.enableCorrectionLog) {
-			new Setting(containerEl)
-				.setName("교정 기록 노트 폴더")
-				.setDesc("교정 기록 노트를 저장할 폴더 (비우면 볼트 루트)")
-				.addText((text) => {
-					text
-						.setPlaceholder("예: 부록")
-						.setValue(this.plugin.settings.correctionLogFolder);
-					new FolderSuggest(this.app, text, async (value) => {
-						this.plugin.settings.correctionLogFolder = value.trim();
-						await this.plugin.saveSettings();
-					});
-				});
-
-			new Setting(containerEl)
-				.setName("교정 기록 노트 이름")
-				.setDesc("저장할 노트 파일 이름")
-				.addText((text) =>
-					text
-						.setPlaceholder("맞춤법 교정 기록.md")
-						.setValue(this.plugin.settings.correctionLogName)
-						.onChange(async (value) => {
-							this.plugin.settings.correctionLogName = value.trim();
-							await this.plugin.saveSettings();
-						})
-				);
+			this.buildCorrectionLogFolderSetting(
+				new Setting(containerEl)
+					.setName("교정 기록 노트 폴더")
+					.setDesc("교정 기록 노트를 저장할 폴더 (비우면 볼트 루트)")
+			);
+			this.buildCorrectionLogNameSetting(
+				new Setting(containerEl)
+					.setName("교정 기록 노트 이름")
+					.setDesc("저장할 노트 파일 이름")
+			);
 		}
 
+		this.renderIgnoreDictionary(containerEl);
+
+		containerEl.createEl("p", {
+			text: "사용법: 리본 아이콘 또는 명령 팔레트에서 '맞춤법 검사 실행'을 선택하세요.",
+			cls: "setting-item-description",
+		});
+	}
+
+	private buildEngineSetting(setting: Setting): void {
+		setting.addDropdown((dropdown) =>
+			dropdown
+				.addOption("bareun", "바른 (Bareun.ai)")
+				.addOption("gemini", "Gemini")
+				.setValue(this.plugin.settings.engine)
+				.onChange((value) => {
+					void (async () => {
+						this.plugin.settings.engine = value as SpellEngine;
+						await this.plugin.saveSettings();
+						this.display();
+					})();
+				})
+		);
+	}
+
+	private buildBareunKeySetting(setting: Setting): void {
+		setting.addText((text) =>
+			text
+				.setPlaceholder("koba-XXXX-...")
+				.setValue(this.plugin.settings.bareunApiKey)
+				.onChange((value) => {
+					void (async () => {
+						this.plugin.settings.bareunApiKey = value.trim();
+						await this.plugin.saveSettings();
+					})();
+				})
+		);
+	}
+
+	private buildGeminiKeySetting(setting: Setting): void {
+		setting.addText((text) =>
+			text
+				.setPlaceholder("AIza...")
+				.setValue(this.plugin.settings.geminiApiKey)
+				.onChange((value) => {
+					void (async () => {
+						this.plugin.settings.geminiApiKey = value.trim();
+						await this.plugin.saveSettings();
+					})();
+				})
+		);
+	}
+
+	private buildGeminiModelSetting(setting: Setting): void {
+		setting.addDropdown((dropdown) => {
+			for (const [id, label] of Object.entries(GEMINI_MODELS)) {
+				dropdown.addOption(id, label);
+			}
+			dropdown
+				.setValue(this.plugin.settings.geminiModel)
+				.onChange((value) => {
+					void (async () => {
+						this.plugin.settings.geminiModel = value;
+						await this.plugin.saveSettings();
+					})();
+				});
+		});
+	}
+
+	private buildCorrectionLogFolderSetting(setting: Setting): void {
+		setting.addText((text) =>
+			text
+				.setPlaceholder("예: 부록")
+				.setValue(this.plugin.settings.correctionLogFolder)
+				.onChange((value) => {
+					void (async () => {
+						this.plugin.settings.correctionLogFolder = value.trim();
+						await this.plugin.saveSettings();
+					})();
+				})
+		);
+	}
+
+	private buildCorrectionLogNameSetting(setting: Setting): void {
+		setting.addText((text) =>
+			text
+				.setPlaceholder("맞춤법 교정 기록.md")
+				.setValue(this.plugin.settings.correctionLogName)
+				.onChange((value) => {
+					void (async () => {
+						this.plugin.settings.correctionLogName = value.trim();
+						await this.plugin.saveSettings();
+					})();
+				})
+		);
+	}
+
+	private renderIgnoreDictionary(containerEl: HTMLElement): void {
 		const dictSection = containerEl.createEl("details", {
 			cls: "nksc-dict-section",
 		});
@@ -372,17 +485,21 @@ class NKSCSettingTab extends PluginSettingTab {
 			.setName("단어 추가")
 			.addText((text) => text.setPlaceholder("단어 입력"))
 			.addButton((btn) =>
-				btn.setButtonText("추가").onClick(async () => {
-					const input = addSetting.controlEl.querySelector("input");
-					const val = input?.value?.trim();
-					if (val) {
-						await this.plugin.addIgnoredWord(val);
-						this.display();
-						const details = containerEl.querySelector(
-							".nksc-dict-section"
-						) as HTMLDetailsElement | null;
-						if (details) details.open = true;
-					}
+				btn.setButtonText("추가").onClick(() => {
+					void (async () => {
+						const input = addSetting.controlEl.querySelector("input");
+						const val = input?.value?.trim();
+						if (val) {
+							await this.plugin.addIgnoredWord(val);
+							this.display();
+							const details = containerEl.querySelector(
+								".nksc-dict-section"
+							);
+							if (details instanceof HTMLDetailsElement) {
+								details.open = true;
+							}
+						}
+					})();
 				})
 			);
 
@@ -416,13 +533,17 @@ class NKSCSettingTab extends PluginSettingTab {
 						btn
 							.setIcon("trash")
 							.setTooltip("삭제")
-							.onClick(async () => {
-								await this.plugin.removeIgnoredWord(word);
-								this.display();
-								const details = containerEl.querySelector(
-									".nksc-dict-section"
-								) as HTMLDetailsElement | null;
-								if (details) details.open = true;
+							.onClick(() => {
+								void (async () => {
+									await this.plugin.removeIgnoredWord(word);
+									this.display();
+									const details = containerEl.querySelector(
+										".nksc-dict-section"
+									);
+									if (details instanceof HTMLDetailsElement) {
+										details.open = true;
+									}
+								})();
 							})
 					);
 			}
@@ -432,49 +553,5 @@ class NKSCSettingTab extends PluginSettingTab {
 		searchInput.addEventListener("input", () => {
 			renderList(searchInput.value.trim());
 		});
-
-		containerEl.createEl("p", {
-			text: "사용법: 리본 아이콘 또는 명령 팔레트에서 '맞춤법 검사 실행'을 선택하세요.",
-			cls: "setting-item-description",
-		});
-	}
-}
-
-class FolderSuggest extends AbstractInputSuggest<string> {
-	private textComponent: TextComponent;
-	private onSelect: (value: string) => void;
-
-	constructor(
-		app: App,
-		textComponent: TextComponent,
-		onSelect: (value: string) => void
-	) {
-		super(app, textComponent.inputEl);
-		this.textComponent = textComponent;
-		this.onSelect = onSelect;
-	}
-
-	getSuggestions(query: string): string[] {
-		const lowerQuery = query.toLowerCase();
-		const folders: string[] = [];
-		this.app.vault.getAllLoadedFiles().forEach((f) => {
-			if (f instanceof TFolder && f.path !== "/") {
-				if (f.path.toLowerCase().includes(lowerQuery)) {
-					folders.push(f.path);
-				}
-			}
-		});
-		folders.sort((a, b) => a.localeCompare(b));
-		return folders.slice(0, 20);
-	}
-
-	renderSuggestion(value: string, el: HTMLElement): void {
-		el.setText(value);
-	}
-
-	selectSuggestion(value: string): void {
-		this.textComponent.setValue(value);
-		this.onSelect(value);
-		this.close();
 	}
 }
