@@ -1,0 +1,9 @@
+{
+  "id": "nice-korean-spell-checker",
+  "name": "Nice Korean Spell Checker",
+  "version": "0.2.1",
+  "minAppVersion": "1.4.0",
+  "description": "Simple Korean spell checker for Obsidian using Bareun.ai or Google Gemini API",
+  "author": "chris",
+  "isDesktopOnly": false
+}

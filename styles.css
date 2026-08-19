@@ -1,0 +1,159 @@
+.nksc-modal {
+	max-width: 620px;
+	width: 90vw;
+}
+
+.nksc-title {
+	font-size: 1.1em;
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.nksc-counter {
+	font-size: 0.85em;
+	color: var(--text-muted);
+	margin-bottom: 12px;
+}
+
+.nksc-preview {
+	background: var(--background-secondary);
+	border-radius: 6px;
+	padding: 14px 16px;
+	margin-bottom: 14px;
+	font-size: 0.95em;
+	line-height: 1.7;
+	word-break: keep-all;
+	max-height: 220px;
+	overflow-y: auto;
+	white-space: pre-wrap;
+}
+
+.nksc-highlight {
+	background: rgba(255, 80, 80, 0.2);
+	color: var(--text-error);
+	font-weight: 600;
+	text-decoration: underline wavy var(--text-error);
+	padding: 1px 2px;
+	border-radius: 2px;
+}
+
+.nksc-correction-box {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 14px;
+	margin-bottom: 14px;
+}
+
+.nksc-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.nksc-label {
+	font-size: 0.8em;
+	font-weight: 600;
+	color: var(--text-muted);
+	min-width: 32px;
+	flex-shrink: 0;
+}
+
+.nksc-original {
+	font-size: 1.05em;
+	color: var(--text-error);
+}
+
+.nksc-arrow {
+	text-align: center;
+	color: var(--text-muted);
+	font-size: 1.1em;
+	padding: 2px 0;
+}
+
+.nksc-revised-input {
+	font-size: 1.05em;
+	color: var(--text-success, #2ecc71);
+	font-weight: 600;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+	padding: 4px 8px;
+	flex: 1;
+	min-width: 0;
+}
+
+.nksc-revised-input:focus {
+	border-color: var(--interactive-accent);
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(var(--interactive-accent-rgb), 0.2);
+}
+
+.nksc-comment {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: 0.88em;
+	color: var(--text-muted);
+	line-height: 1.5;
+	white-space: pre-wrap;
+}
+
+.nksc-buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.nksc-buttons button {
+	min-width: 80px;
+}
+
+.nksc-btn-dict {
+	margin-right: auto;
+	color: var(--text-muted);
+	font-size: 0.88em;
+}
+
+.nksc-dict-section summary {
+	cursor: pointer;
+	font-weight: 600;
+	font-size: 1.05em;
+	margin-top: 16px;
+	padding: 8px 0;
+}
+
+.nksc-dict-add {
+	margin-top: 4px;
+}
+
+.nksc-dict-search {
+	margin: 8px 0 4px;
+}
+
+.nksc-search-input {
+	width: 100%;
+	padding: 6px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+	background: var(--background-primary);
+	font-size: 0.92em;
+}
+
+.nksc-dict-list {
+	max-height: 260px;
+	overflow-y: auto;
+}
+
+.nksc-dict-list .setting-item {
+	padding: 2px 0;
+	border: none;
+}
+
+.nksc-done {
+	text-align: center;
+	padding: 24px 0 16px;
+}
+
+.nksc-done h3 {
+	margin-bottom: 8px;
+}
