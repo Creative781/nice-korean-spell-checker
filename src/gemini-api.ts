@@ -127,7 +127,7 @@ async function callGemini(
 	const candidates = (parsed as Record<string, unknown>).candidates;
 	if (!Array.isArray(candidates) || candidates.length === 0) return [];
 
-	const first = candidates[0];
+	const first: unknown = candidates.at(0);
 	if (!first || typeof first !== "object") return [];
 
 	const content = (first as Record<string, unknown>).content;
@@ -136,7 +136,7 @@ async function callGemini(
 	const parts = (content as Record<string, unknown>).parts;
 	if (!Array.isArray(parts) || parts.length === 0) return [];
 
-	const part = parts[0];
+	const part: unknown = parts.at(0);
 	if (!part || typeof part !== "object") return [];
 
 	const rawText = (part as Record<string, unknown>).text;

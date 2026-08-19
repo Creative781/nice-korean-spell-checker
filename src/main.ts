@@ -186,7 +186,7 @@ export default class NiceKoreanSpellChecker extends Plugin {
 				"# 맞춤법 교정 기록\n\n| 날짜 | 원문 | 수정 | 분류 |\n|------|------|------|------|\n";
 			await this.app.vault.create(logPath, header + line + "\n");
 		} else if (file instanceof TFile) {
-			await this.app.vault.process(file, (content) => {
+			await this.app.vault.process(file, (content: string) => {
 				return content.trimEnd() + "\n" + line + "\n";
 			});
 		}
@@ -297,10 +297,6 @@ class NKSCSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
-
-		new Setting(containerEl)
-			.setName("Nice Korean Spell Checker")
-			.setHeading();
 
 		this.buildEngineSetting(
 			new Setting(containerEl).setName("맞춤법 검사 엔진").setDesc(
@@ -425,8 +421,8 @@ class NKSCSettingTab extends PluginSettingTab {
 
 	private buildGeminiModelSetting(setting: Setting): void {
 		setting.addDropdown((dropdown) => {
-			for (const [id, label] of Object.entries(GEMINI_MODELS)) {
-				dropdown.addOption(id, label);
+			for (const id of Object.keys(GEMINI_MODELS)) {
+				dropdown.addOption(id, GEMINI_MODELS[id]!);
 			}
 			dropdown
 				.setValue(this.plugin.settings.geminiModel)
