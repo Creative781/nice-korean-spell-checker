@@ -1,9 +1,10 @@
 {
   "id": "nice-korean-spell-checker",
   "name": "Nice Korean Spell Checker",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "minAppVersion": "1.4.0",
   "description": "Simple Korean spell checker using Bareun.ai or Google Gemini API.",
-  "author": "chris",
+  "author": "Creative781",
+  "authorUrl": "https://github.com/Creative781",
   "isDesktopOnly": false
 }
