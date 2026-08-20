@@ -6,6 +6,9 @@ import {
 	MarkdownView,
 	Notice,
 	TFile,
+	TFolder,
+	TextComponent,
+	FuzzySuggestModal,
 } from "obsidian";
 import { checkSpelling } from "./spell-check";
 import { SpellCheckModal } from "./spell-check-modal";
@@ -279,7 +282,7 @@ class NKSCSettingTab extends PluginSettingTab {
 			},
 			{
 				name: "교정 기록 노트 폴더",
-				desc: "교정 기록 노트를 저장할 폴더 (비우면 볼트 루트).",
+				desc: "교정 기록 노트를 저장할 폴더. 텍스트 입력 또는 「폴더 선택」으로 지정 (비우면 볼트 루트).",
 				aliases,
 				render: (setting: Setting) =>
 					this.buildCorrectionLogFolderSetting(setting),
@@ -358,7 +361,9 @@ class NKSCSettingTab extends PluginSettingTab {
 			this.buildCorrectionLogFolderSetting(
 				new Setting(containerEl)
 					.setName("교정 기록 노트 폴더")
-					.setDesc("교정 기록 노트를 저장할 폴더 (비우면 볼트 루트)")
+					.setDesc(
+						"교정 기록 노트를 저장할 폴더. 텍스트 입력 또는 「폴더 선택」으로 지정 (비우면 볼트 루트)."
+					)
 			);
 			this.buildCorrectionLogNameSetting(
 				new Setting(containerEl)
@@ -436,17 +441,31 @@ class NKSCSettingTab extends PluginSettingTab {
 	}
 
 	private buildCorrectionLogFolderSetting(setting: Setting): void {
-		setting.addText((text) =>
-			text
-				.setPlaceholder("예: 부록")
-				.setValue(this.plugin.settings.correctionLogFolder)
-				.onChange((value) => {
-					void (async () => {
-						this.plugin.settings.correctionLogFolder = value.trim();
-						await this.plugin.saveSettings();
-					})();
+		let textComp!: TextComponent;
+		setting
+			.addText((text) => {
+				textComp = text;
+				text
+					.setPlaceholder("예: 부록")
+					.setValue(this.plugin.settings.correctionLogFolder)
+					.onChange((value) => {
+						void (async () => {
+							this.plugin.settings.correctionLogFolder = value.trim();
+							await this.plugin.saveSettings();
+						})();
+					});
+			})
+			.addButton((btn) =>
+				btn.setButtonText("폴더 선택").onClick(() => {
+					new FolderSuggestModal(this.app, (folder) => {
+						const path =
+							folder.path === "/" ? "" : folder.path;
+						this.plugin.settings.correctionLogFolder = path;
+						textComp.setValue(path);
+						void this.plugin.saveSettings();
+					}).open();
 				})
-		);
+			);
 	}
 
 	private buildCorrectionLogNameSetting(setting: Setting): void {
@@ -549,5 +568,40 @@ class NKSCSettingTab extends PluginSettingTab {
 		searchInput.addEventListener("input", () => {
 			renderList(searchInput.value.trim());
 		});
+	}
+}
+
+function collectVaultFolders(root: TFolder): TFolder[] {
+	const folders: TFolder[] = [];
+	const walk = (folder: TFolder) => {
+		folders.push(folder);
+		for (const child of folder.children) {
+			if (child instanceof TFolder) walk(child);
+		}
+	};
+	walk(root);
+	return folders;
+}
+
+class FolderSuggestModal extends FuzzySuggestModal<TFolder> {
+	private onSelect: (folder: TFolder) => void;
+	private folders: TFolder[];
+
+	constructor(app: App, onSelect: (folder: TFolder) => void) {
+		super(app);
+		this.onSelect = onSelect;
+		this.folders = collectVaultFolders(app.vault.getRoot());
+	}
+
+	getItems(): TFolder[] {
+		return this.folders;
+	}
+
+	getItemText(item: TFolder): string {
+		return item.path || "(볼트 루트)";
+	}
+
+	onChooseItem(item: TFolder): void {
+		this.onSelect(item);
 	}
 }
