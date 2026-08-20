@@ -54,6 +54,33 @@ export const DEFAULT_SETTINGS: NKSCSettings = {
 	ignoredWords: [],
 };
 
+function showCheckingNotice(): { hide: () => void } {
+	const frames = [
+		"맞춤법 검사 중 ⠋",
+		"맞춤법 검사 중 ⠙",
+		"맞춤법 검사 중 ⠹",
+		"맞춤법 검사 중 ⠸",
+		"맞춤법 검사 중 ⠼",
+		"맞춤법 검사 중 ⠴",
+		"맞춤법 검사 중 ⠦",
+		"맞춤법 검사 중 ⠧",
+		"맞춤법 검사 중 ⠇",
+		"맞춤법 검사 중 ⠏",
+	];
+	let frame = 0;
+	const notice = new Notice(frames[0], 0);
+	const timer = window.setInterval(() => {
+		frame = (frame + 1) % frames.length;
+		notice.setMessage(frames[frame]);
+	}, 120);
+	return {
+		hide: () => {
+			window.clearInterval(timer);
+			notice.hide();
+		},
+	};
+}
+
 export default class NiceKoreanSpellChecker extends Plugin {
 	settings!: NKSCSettings;
 
@@ -114,7 +141,7 @@ export default class NiceKoreanSpellChecker extends Plugin {
 			return;
 		}
 
-		new Notice("맞춤법 검사 중…");
+		const progress = showCheckingNotice();
 
 		try {
 			const result = await checkSpelling(
@@ -154,6 +181,8 @@ export default class NiceKoreanSpellChecker extends Plugin {
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			new Notice(`맞춤법 검사 오류: ${msg}`);
+		} finally {
+			progress.hide();
 		}
 	}
 
