@@ -56,13 +56,13 @@ This plugin **does not include** API keys. Each user must sign up and paste thei
 
 ### Option A: Bareun.ai (recommended for Korean)
 
-Best for formal Korean spelling, spacing, and grammar. Free tier: **50,000 eojeol (word units) per month** for personal use.
+Best for formal Korean spelling, spacing, and grammar. Bareun API Free includes **20,000 eojeol (word units) per month** under the new plan.
 
 **How to get a key**
 
 1. Go to [https://bareun.ai](https://bareun.ai) and create an account.
-2. Log in → open **My info / 내정보** (or API settings).
-3. Copy your API key. It usually starts with `koba-`, for example:
+2. Log in and open **My info / 내정보** (or API settings). To get a new API key with spell correction, register a payment card with Bareun.
+3. Copy your correction-enabled API key. It usually starts with `koba-`, for example:
    ```
    koba-XXXX-XXXX-XXXX-XXXX
    ```
@@ -73,7 +73,8 @@ Best for formal Korean spelling, spacing, and grammar. Free tier: **50,000 eojeo
 **Notes**
 
 - Without a valid key, spell check will not run.
-- Usage limits depend on your Bareun plan; see bareun.ai for current quotas.
+- A card-free analysis-only key cannot check spelling. Existing correction-enabled keys still work; you do not need to reissue them.
+- See [Bareun’s plan guide](https://bareun.ai/docs/ko/3.5.0/writing/plans) for current limits and the transition schedule for existing free users.
 
 ### Option B: Google Gemini
 
@@ -218,13 +219,15 @@ Obsidian용 **간단한 한국어 맞춤법 검사** 플러그인입니다. 틀�
 
 ### A. 바른(Bareun.ai) — 한국어 맞춤법에 권장
 
+바른 API Free의 새 무료 한도는 **월 2만 어절**입니다.
+
 **키 발급 방법**
 
 1. [https://bareun.ai](https://bareun.ai) 가입
-2. 로그인 → **내정보**에서 API 키 복사 (`koba-`로 시작)
+2. 로그인 → **내정보** 또는 API 설정에서 맞춤법 교정용 API 키 발급 및 복사 (`koba-`로 시작). 새 교정용 키를 발급받으려면 바른에 결제 카드를 등록해야 합니다.
 3. 플러그인 설정 → 엔진 **바른** → **Bareun API 키**에 붙여넣기
 
-개인용 **월 5만 어절 무료** 등 (바른 정책 참고).
+카드 없이 발급받는 분석 전용 키로는 맞춤법을 검사할 수 없습니다. 기존 교정용 키는 다시 발급받지 않아도 됩니다. 최신 한도와 기존 무료 사용자 적용 일정은 [바른 요금제 안내](https://bareun.ai/docs/ko/3.5.0/writing/plans)를 참고하세요.
 
 ### B. Google Gemini
 
