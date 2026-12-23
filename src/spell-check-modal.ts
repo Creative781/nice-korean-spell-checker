@@ -7,9 +7,11 @@ export class SpellCheckModal extends Modal {
 	private currentIndex: number;
 	private editor: Editor;
 	private plugin: NiceKoreanSpellChecker;
-	private appliedOffsetShift: number;
+	/** 적용한 교정의 순번 → 그로 인해 달라진 글자 수 */
+	private appliedDeltas = new Map<number, number>();
+	private isDone = false;
 
-	private titleEl!: HTMLElement;
+	private categoryEl!: HTMLElement;
 	private contextEl!: HTMLElement;
 	private originalEl!: HTMLElement;
 	private revisedInput!: HTMLInputElement;
@@ -27,14 +29,13 @@ export class SpellCheckModal extends Modal {
 		this.editor = editor;
 		this.plugin = plugin;
 		this.currentIndex = 0;
-		this.appliedOffsetShift = 0;
 	}
 
 	onOpen() {
 		const { contentEl, modalEl } = this;
 		modalEl.addClass("nksc-modal");
 
-		this.titleEl = contentEl.createDiv({ cls: "nksc-title" });
+		this.categoryEl = contentEl.createDiv({ cls: "nksc-title" });
 		this.counterEl = contentEl.createDiv({ cls: "nksc-counter" });
 
 		const previewContainer = contentEl.createDiv({ cls: "nksc-preview" });
@@ -77,27 +78,46 @@ export class SpellCheckModal extends Modal {
 			cls: "mod-cta",
 		});
 		applyBtn.addEventListener("click", () => {
-			void this.applyCorrection();
+			this.applyCorrection();
 		});
 
 		this.renderCurrent();
 
 		this.scope.register([], "ArrowRight", () => {
-			if (document.activeElement !== this.revisedInput) {
+			if (!this.isDone && !this.isEditingRevision()) {
 				this.skip();
 				return false;
 			}
 		});
 		this.scope.register([], "ArrowLeft", () => {
-			if (document.activeElement !== this.revisedInput) {
+			if (!this.isDone && !this.isEditingRevision()) {
 				this.goBack();
 				return false;
 			}
 		});
-		this.scope.register([], "Enter", () => {
-			void this.applyCorrection();
+		this.scope.register([], "Enter", (evt) => {
+			// 한글 조합을 끝내는 Enter는 교정 적용으로 보지 않는다.
+			if (evt.isComposing) return;
+			if (this.isDone) {
+				this.close();
+			} else if (!evt.repeat) {
+				this.applyCorrection();
+			}
 			return false;
 		});
+	}
+
+	private isEditingRevision(): boolean {
+		return activeDocument.activeElement === this.revisedInput;
+	}
+
+	/** 앞에서 적용한 교정만큼 밀린 현재 본문 위치. */
+	private positionOf(index: number): number {
+		let pos = this.corrections[index].beginOffset;
+		this.appliedDeltas.forEach((delta, applied) => {
+			if (applied < index) pos += delta;
+		});
+		return pos;
 	}
 
 	private renderCurrent() {
@@ -109,20 +129,20 @@ export class SpellCheckModal extends Modal {
 		const c = this.corrections[this.currentIndex];
 		const total = this.corrections.length;
 
-		this.titleEl.setText(`${categoryIcon(c.category)} ${categoryLabel(c.category)}`);
+		this.categoryEl.setText(`${categoryIcon(c.category)} ${categoryLabel(c.category)}`);
 		this.counterEl.setText(`맞춤법 검사 ${this.currentIndex + 1}/${total}`);
 
 		this.originalEl.setText(c.original);
 		this.revisedInput.value = c.revised;
 		this.commentEl.setText(c.comment);
 
-		this.renderContext(c);
-		this.scrollEditorTo(c.beginOffset + this.appliedOffsetShift);
+		const pos = this.positionOf(this.currentIndex);
+		this.renderContext(c, pos);
+		this.scrollEditorTo(pos);
 	}
 
-	private renderContext(c: SpellCorrection) {
+	private renderContext(c: SpellCorrection, pos: number) {
 		const fullText = this.editor.getValue();
-		const pos = c.beginOffset + this.appliedOffsetShift;
 
 		let lineStart = pos;
 		let linesBack = 0;
@@ -163,79 +183,67 @@ export class SpellCheckModal extends Modal {
 	}
 
 	private scrollEditorTo(offset: number) {
-		const text = this.editor.getValue();
-		let line = 0;
-		let ch = 0;
-		for (let i = 0; i < offset && i < text.length; i++) {
-			if (text[i] === "\n") {
-				line++;
-				ch = 0;
-			} else {
-				ch++;
-			}
-		}
-		this.editor.setCursor({ line, ch });
-		this.editor.scrollIntoView(
-			{ from: { line, ch }, to: { line, ch } },
-			true
+		const pos = this.editor.offsetToPos(
+			Math.min(offset, this.editor.getValue().length)
 		);
+		this.editor.setCursor(pos);
+		this.editor.scrollIntoView({ from: pos, to: pos }, true);
 	}
 
-	private async applyCorrection() {
+	private applyCorrection() {
 		if (this.currentIndex >= this.corrections.length) return;
 
-		const c = this.corrections[this.currentIndex];
-		const pos = c.beginOffset + this.appliedOffsetShift;
-
-		const text = this.editor.getValue();
-		const actual = text.slice(pos, pos + c.length);
+		const index = this.currentIndex;
+		const c = this.corrections[index];
+		const pos = this.positionOf(index);
+		const actual = this.editor.getValue().slice(pos, pos + c.length);
 
 		if (actual !== c.original) {
 			new Notice("본문이 변경되어 이 교정을 건너뜁니다.");
-			this.currentIndex++;
-			this.renderCurrent();
+			this.skip();
 			return;
 		}
 
 		const replacement = this.revisedInput.value;
-		const before = text.slice(0, pos);
-		const after = text.slice(pos + c.length);
-		this.editor.setValue(before + replacement + after);
-
-		this.appliedOffsetShift += replacement.length - c.length;
-
-		await this.plugin.logCorrection(c, replacement);
-
-		this.currentIndex++;
-		this.renderCurrent();
+		this.editor.replaceRange(
+			replacement,
+			this.editor.offsetToPos(pos),
+			this.editor.offsetToPos(pos + c.length)
+		);
+		this.appliedDeltas.set(index, replacement.length - c.length);
+		void this.plugin.logCorrection(c, replacement);
+		this.skip();
 	}
 
 	private async addToDict() {
 		if (this.currentIndex >= this.corrections.length) return;
 
-		const c = this.corrections[this.currentIndex];
-		await this.plugin.addIgnoredWord(c.original);
-		new Notice(`"${c.original}" → 무시 사전에 추가됨`);
-		this.currentIndex++;
-		this.renderCurrent();
+		const { original } = this.corrections[this.currentIndex];
+		this.skip();
+		await this.plugin.addIgnoredWord(original);
+		new Notice(`"${original}" → 무시 사전에 추가됨`);
 	}
 
+	/** 이미 적용한 항목은 건너뛰고 다음 항목을 보여 준다. */
 	private skip() {
-		this.currentIndex++;
+		do {
+			this.currentIndex++;
+		} while (this.appliedDeltas.has(this.currentIndex));
 		this.renderCurrent();
 	}
 
 	private goBack() {
-		if (this.currentIndex > 0) {
-			this.currentIndex--;
-			this.renderCurrent();
-		}
+		let index = this.currentIndex - 1;
+		while (index >= 0 && this.appliedDeltas.has(index)) index--;
+		if (index < 0) return;
+		this.currentIndex = index;
+		this.renderCurrent();
 	}
 
 	private showDone() {
-		const { contentEl, modalEl } = this;
+		const { contentEl } = this;
+		this.isDone = true;
 		contentEl.empty();
-		modalEl.addClass("nksc-modal");
 
 		const doneEl = contentEl.createDiv({ cls: "nksc-done" });
 		doneEl.createEl("h3", { text: "맞춤법 검사 완료" });

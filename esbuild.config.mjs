@@ -3,7 +3,7 @@ import process from "process";
 
 const prod = process.argv[2] === "production";
 
-esbuild.build({
+const context = await esbuild.context({
   entryPoints: ["src/main.ts"],
   bundle: true,
   external: ["obsidian"],
@@ -14,4 +14,15 @@ esbuild.build({
   treeShaking: true,
   outfile: "main.js",
   minify: prod,
-}).catch(() => process.exit(1));
+});
+
+if (prod) {
+  try {
+    await context.rebuild();
+  } catch {
+    process.exitCode = 1;
+  }
+  await context.dispose();
+} else {
+  await context.watch();
+}

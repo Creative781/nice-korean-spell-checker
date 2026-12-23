@@ -3,8 +3,9 @@ import { SpellCorrection, SpellCheckResult } from "./types";
 
 interface TextSpan {
 	content: string;
-	beginOffset: number;
-	length: number;
+	/** 값이 0이면 응답에서 생략될 수 있다. */
+	beginOffset?: number;
+	length?: number;
 }
 
 interface Revision {
@@ -78,10 +79,18 @@ export async function checkSpellingWithBareun(
 				"API 키가 유효하지 않습니다. 설정에서 확인해주세요."
 			);
 		}
+		if (response.status === 429) {
+			throw new Error("API 사용 한도를 초과했습니다. 잠시 후 다시 시도해주세요.");
+		}
 		throw new Error(`맞춤법 검사 실패 (${response.status})`);
 	}
 
-	const parsed: unknown = JSON.parse(response.text);
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(response.text);
+	} catch {
+		parsed = null;
+	}
 	if (!parsed || typeof parsed !== "object") {
 		throw new Error("맞춤법 검사 응답을 해석할 수 없습니다.");
 	}
@@ -122,7 +131,7 @@ function extractCorrections(
 	helps: Record<string, ReviseHelp>,
 	out: SpellCorrection[]
 ): void {
-	if (!block.origin || !block.revised) return;
+	if (!block.origin?.content || !block.revised) return;
 	if (block.origin.content === block.revised) return;
 	if (!block.origin.content.trim()) return;
 
@@ -136,7 +145,7 @@ function extractCorrections(
 	}
 	const ruleArticle = help?.ruleArticle;
 
-	const byteOffset = block.origin.beginOffset;
+	const byteOffset = block.origin.beginOffset ?? 0;
 	const charOffset = utf8OffsetToCharOffset(originalText, byteOffset);
 
 	if (charOffset < 0 || charOffset >= originalText.length) return;

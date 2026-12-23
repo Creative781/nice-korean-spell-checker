@@ -1,5 +1,5 @@
 import { requestUrl } from "obsidian";
-import { SpellCheckResult } from "./types";
+import { SpellCheckResult, SpellCorrection } from "./types";
 import { attachOffsets } from "./text-utils";
 
 interface GeminiRawCorrection {
@@ -10,6 +10,7 @@ interface GeminiRawCorrection {
 }
 
 const CHUNK_SIZE = 4000;
+const UNREADABLE_RESPONSE = "Gemini 응답을 해석할 수 없습니다. 다시 시도해주세요.";
 const VALID_CATEGORIES = new Set([
 	"GRAMMER",
 	"WORD",
@@ -46,28 +47,25 @@ export async function checkSpellingWithGemini(
 	model = "gemini-3.6-flash"
 ): Promise<SpellCheckResult> {
 	const chunks = splitIntoChunks(text);
-	const allRaw: GeminiRawCorrection[] = [];
-	const seen = new Set<string>();
+	const corrections: SpellCorrection[] = [];
 
+	// 같은 오류가 여러 번 나올 수 있으므로 조각마다 따로 위치를 찾는다.
 	for (const chunk of chunks) {
+		if (!chunk.text.trim()) continue;
 		const raw = await callGemini(chunk.text, apiKey, model);
-		for (const item of raw) {
-			const key = `${item.original}|${item.revised}`;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			allRaw.push(item);
+		const located = attachOffsets(
+			chunk.text,
+			raw.map((item) => ({
+				...item,
+				category: VALID_CATEGORIES.has(item.category)
+					? item.category
+					: "CONFIRM",
+			}))
+		);
+		for (const c of located) {
+			corrections.push({ ...c, beginOffset: c.beginOffset + chunk.offset });
 		}
 	}
-
-	const corrections = attachOffsets(
-		text,
-		allRaw.map((item) => ({
-			...item,
-			category: VALID_CATEGORIES.has(item.category)
-				? item.category
-				: "CONFIRM",
-		}))
-	);
 
 	let revisedText = text;
 	for (let i = corrections.length - 1; i >= 0; i--) {
@@ -108,7 +106,11 @@ async function callGemini(
 	});
 
 	if (response.status < 200 || response.status >= 300) {
-		if (response.status === 401 || response.status === 403) {
+		if (
+			response.status === 401 ||
+			response.status === 403 ||
+			(response.status === 400 && response.text.includes("API_KEY_INVALID"))
+		) {
 			throw new Error(
 				"Gemini API 키가 유효하지 않습니다. 설정에서 확인해주세요."
 			);
@@ -118,31 +120,52 @@ async function callGemini(
 				"선택한 Gemini 모델을 사용할 수 없습니다. 설정에서 다른 모델을 선택해주세요."
 			);
 		}
+		if (response.status === 429) {
+			throw new Error(
+				"Gemini 사용 한도를 초과했습니다. 잠시 후 다시 시도해주세요."
+			);
+		}
 		throw new Error(`맞춤법 검사 실패 (${response.status})`);
 	}
 
-	const parsed: unknown = JSON.parse(response.text);
-	if (!parsed || typeof parsed !== "object") return [];
+	return parseGeminiJson(extractResponseText(response.text));
+}
 
-	const candidates = (parsed as Record<string, unknown>).candidates;
-	if (!Array.isArray(candidates) || candidates.length === 0) return [];
+function asRecord(value: unknown): Record<string, unknown> {
+	return value && typeof value === "object"
+		? (value as Record<string, unknown>)
+		: {};
+}
 
-	const first: unknown = candidates.at(0);
-	if (!first || typeof first !== "object") return [];
+function asArray(value: unknown): unknown[] {
+	return Array.isArray(value) ? (value as unknown[]) : [];
+}
 
-	const content = (first as Record<string, unknown>).content;
-	if (!content || typeof content !== "object") return [];
+/** 응답이 비었거나 잘렸으면 "오류 없음"으로 오해하지 않도록 예외를 던진다. */
+function extractResponseText(body: string): string {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(body);
+	} catch {
+		throw new Error(UNREADABLE_RESPONSE);
+	}
 
-	const parts = (content as Record<string, unknown>).parts;
-	if (!Array.isArray(parts) || parts.length === 0) return [];
+	const candidate = asRecord(asArray(asRecord(parsed).candidates)[0]);
+	if (candidate.finishReason === "MAX_TOKENS") {
+		throw new Error(
+			"Gemini 응답이 너무 길어 중간에 잘렸습니다. 일부만 선택해 검사해주세요."
+		);
+	}
 
-	const part: unknown = parts.at(0);
-	if (!part || typeof part !== "object") return [];
-
-	const rawText = (part as Record<string, unknown>).text;
-	if (typeof rawText !== "string" || !rawText) return [];
-
-	return parseGeminiJson(rawText);
+	const text = asArray(asRecord(candidate.content).parts)
+		.map(asRecord)
+		.filter((part) => part.thought !== true)
+		.map((part) => (typeof part.text === "string" ? part.text : ""))
+		.join("");
+	if (!text.trim()) {
+		throw new Error("Gemini가 검사 결과를 반환하지 않았습니다. 다시 시도해주세요.");
+	}
+	return text;
 }
 
 function isGeminiRawCorrection(value: unknown): value is GeminiRawCorrection {
@@ -156,31 +179,33 @@ function isGeminiRawCorrection(value: unknown): value is GeminiRawCorrection {
 }
 
 function parseGeminiJson(rawText: string): GeminiRawCorrection[] {
-	try {
-		const parsed: unknown = JSON.parse(rawText.trim());
-		let items: unknown[] = [];
-		if (Array.isArray(parsed)) {
-			items = parsed;
-		} else if (parsed && typeof parsed === "object") {
-			const corrections = (parsed as Record<string, unknown>).corrections;
-			if (Array.isArray(corrections)) items = corrections;
-		}
+	const parsed = parseJsonLoosely(rawText);
+	const items = Array.isArray(parsed)
+		? (parsed as unknown[])
+		: asRecord(parsed).corrections;
+	if (!Array.isArray(items)) throw new Error(UNREADABLE_RESPONSE);
 
-		return items.filter(isGeminiRawCorrection).map((item) => ({
-			original: item.original,
-			revised: item.revised,
-			comment:
-				typeof item.comment === "string" ? item.comment : "맞춤법 교정",
-			category:
-				typeof item.category === "string" ? item.category : "CONFIRM",
-		}));
+	return (items as unknown[]).filter(isGeminiRawCorrection).map((item) => ({
+		original: item.original,
+		revised: item.revised,
+		comment:
+			typeof item.comment === "string" ? item.comment : "맞춤법 교정",
+		category:
+			typeof item.category === "string" ? item.category : "CONFIRM",
+	}));
+}
+
+/** 코드 블록 등으로 감싼 응답이면 안쪽 배열만 다시 해석한다. */
+function parseJsonLoosely(rawText: string): unknown {
+	try {
+		return JSON.parse(rawText);
 	} catch {
 		const match = rawText.match(/\[[\s\S]*\]/);
-		if (!match) return [];
+		if (!match) return null;
 		try {
-			return parseGeminiJson(match[0]);
+			return JSON.parse(match[0]);
 		} catch {
-			return [];
+			return null;
 		}
 	}
 }

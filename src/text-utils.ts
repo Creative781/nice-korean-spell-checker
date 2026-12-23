@@ -12,6 +12,17 @@ export function stripFrontmatter(text: string): {
 	return { body: text.slice(bodyOffset), bodyOffset };
 }
 
+/** 사용자의 현지 시간 기준 YYYY-MM-DD. */
+export function formatLocalDate(date: Date): string {
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** 표가 깨지지 않도록 셀 안의 줄바꿈과 | 를 처리한다. */
+export function escapeTableCell(text: string): string {
+	return text.replace(/\r?\n/g, " ").replace(/\|/g, "\\|");
+}
+
 export function attachOffsets(
 	text: string,
 	items: Array<{
